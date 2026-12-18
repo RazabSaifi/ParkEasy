@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,6 +60,7 @@ import com.example.data.model.User
 import com.example.data.util.IndianLocations
 import com.example.data.util.LocationUtils
 import com.example.data.util.UserLocation
+import com.example.ui.FilterState
 import com.example.ui.components.LocationSelectorTriggerButton
 import com.example.ui.components.SearchableLocationSelectorModal
 import com.example.ui.components.ParkingCard
@@ -72,7 +74,8 @@ fun HomeScreen(
     user: User?,
     spaces: List<ParkingSpace>,
     onSearch: (String) -> Unit,
-    query: String,
+    filterState: FilterState,
+    onQuickFilter: (String) -> Unit,
     onClearFilters: () -> Unit,
     onOpenFilterSheet: () -> Unit,
     onViewDetails: (Long) -> Unit,
@@ -92,7 +95,7 @@ fun HomeScreen(
     val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     val strings = LocalStrings.current
     var showLocationDialog by remember { mutableStateOf(false) }
-    var selectedCategory by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("All") }
+    val query = filterState.searchQuery
 
     var homeState by remember { mutableStateOf(IndianLocations.findStateForCity(userLocation?.city ?: "Bengaluru") ?: "Karnataka") }
     var homeCity by remember { mutableStateOf(userLocation?.city ?: "Bengaluru") }
@@ -295,16 +298,6 @@ fun HomeScreen(
         )
     }
 
-    val filteredSpaces = remember(spaces, selectedCategory) {
-        when (selectedCategory) {
-            "Covered" -> spaces.filter { it.isCovered }
-            "EV Charging" -> spaces.filter { it.hasEvCharging }
-            "Under ₹50" -> spaces.filter { it.hourlyPrice <= 50.0 }
-            "24/7 Access" -> spaces.filter { it.has24x7Access }
-            else -> spaces
-        }
-    }
-
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -455,7 +448,7 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     filterPills.forEach { (categoryKey, categoryLabel) ->
-                        val isSelected = selectedCategory == categoryKey
+                        val isSelected = filterState.isQuickFilterSelected(categoryKey)
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.surfaceVariant,
@@ -464,9 +457,7 @@ fun HomeScreen(
                                 if (isSelected) PrimaryBlue else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
                             ),
                             modifier = Modifier
-                                .clickable {
-                                    selectedCategory = categoryKey
-                                }
+                                .selectable(selected = isSelected) { onQuickFilter(categoryKey) }
                                 .testTag("home_filter_pill_$categoryKey")
                         ) {
                             Text(
@@ -492,7 +483,7 @@ fun HomeScreen(
                     .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp)
             ) {
                 Text(
-                    text = "${strings.popularParkingSpots} (${filteredSpaces.size})",
+                    text = "${strings.popularParkingSpots} (${spaces.size})",
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold,
@@ -514,7 +505,7 @@ fun HomeScreen(
             }
         }
 
-        if (filteredSpaces.isEmpty()) {
+        if (spaces.isEmpty()) {
             item {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(24.dp).testTag("home_empty"),
@@ -522,15 +513,12 @@ fun HomeScreen(
                 ) {
                     Text("No matching parking spaces", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(12.dp))
-                    Button(onClick = {
-                        selectedCategory = "All"
-                        onClearFilters()
-                    }) { Text(strings.clearFilters) }
+                    Button(onClick = onClearFilters) { Text(strings.clearFilters) }
                 }
             }
         }
 
-        items(filteredSpaces, key = { space -> space.id }) { space ->
+        items(spaces, key = { space -> space.id }) { space ->
             Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
                 ParkingCard(
                     space = space,

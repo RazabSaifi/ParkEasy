@@ -230,7 +230,8 @@ fun ParkSpaceApp(
                         HomeScreen(
                             user = currentUser,
                             spaces = filteredSpaces,
-                            query = filters.searchQuery,
+                            filterState = filters,
+                            onQuickFilter = viewModel::selectQuickFilter,
                             onSearch = { viewModel.updateSearchQuery(it) },
                             onClearFilters = { viewModel.resetFilters() },
                             onOpenFilterSheet = { showFilterSheet = true },
@@ -273,11 +274,12 @@ fun ParkSpaceApp(
                         )
                     }
                     AppScreen.DETAIL -> {
+                        androidx.activity.compose.BackHandler(onBack = viewModel::closeDetails)
                         val space = allSpaces.find { it.id == selectedSpaceId } ?: filteredSpaces.firstOrNull()
                         ParkingDetailScreen(
                             space = space,
                             reviews = allReviews,
-                            onBack = { viewModel.navigateTo(AppScreen.EXPLORE) },
+                            onBack = viewModel::closeDetails,
                             onBookNow = { id -> viewModel.startBooking(id) },
                             onSubmitReview = { rating, comment ->
                                 if (space != null) {
@@ -292,6 +294,7 @@ fun ParkSpaceApp(
                         BookingFlowScreen(
                             space = space,
                             savedVehicles = userVehicles,
+                            onAddVehicle = viewModel::addVehicle,
                             onBack = {
                                 if (selectedSpaceId != null) {
                                     viewModel.navigateTo(AppScreen.DETAIL)

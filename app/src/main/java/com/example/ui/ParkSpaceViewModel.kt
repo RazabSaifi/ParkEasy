@@ -48,7 +48,7 @@ data class FilterState(
     val selectedCity: String = "All Cities",
     val vehicleType: String = "All", // "All", "Car", "Bike", "SUV", "Van"
     val parkingType: String = "All", // "All", "Residential", "Commercial", "Open Plot", "Basement", "Private Garage"
-    val priceTier: String = "All", // "All", "Under ₹20", "₹20 - ₹50", "₹50 - ₹100", "₹100+"
+    val priceTier: String = "All",
     val maxPrice: Double? = null,
     val distanceFilter: String = "All", // "All", "< 500m", "< 1km", "< 2km", "< 5km"
     val isNearMeActive: Boolean = false,
@@ -59,7 +59,28 @@ data class FilterState(
     val hasEvChargingOnly: Boolean = false,
     val has24x7Only: Boolean = false,
     val sortOption: String = "Recommended" // "Recommended", "Nearest", "Cheapest", "Highest Rated"
-)
+) {
+    // Home mirrors the dialog, including multiple checked amenities.
+    fun isQuickFilterSelected(category: String): Boolean = when (category) {
+        "Covered" -> isCoveredOnly
+        "EV Charging" -> hasEvChargingOnly
+        "24/7 Access" -> has24x7Only
+        "Under ₹50" -> priceTier == category
+        "All" -> !isCoveredOnly && !hasEvChargingOnly && !has24x7Only && priceTier != "Under ₹50"
+        else -> false
+    }
+
+    fun withQuickFilter(category: String) = copy(
+        isCoveredOnly = category == "Covered",
+        hasEvChargingOnly = category == "EV Charging",
+        has24x7Only = category == "24/7 Access",
+        priceTier = when {
+            category == "Under ₹50" -> category
+            priceTier == "Under ₹50" -> "All"
+            else -> priceTier
+        }
+    )
+}
 
 class ParkSpaceViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -203,6 +224,7 @@ class ParkSpaceViewModel(application: Application) : AndroidViewModel(applicatio
 
         // Price Tier
         when (f.priceTier) {
+            "Under ₹50" -> list = list.filter { it.hourlyPrice <= 50.0 }
             "Under ₹20" -> list = list.filter { it.hourlyPrice < 20 }
             "₹20 - ₹50" -> list = list.filter { it.hourlyPrice in 20.0..50.0 }
             "₹50 - ₹100" -> list = list.filter { it.hourlyPrice in 50.0..100.0 }
@@ -274,12 +296,21 @@ class ParkSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         _currentScreen.value = screen
     }
 
+    private var detailOrigin = AppScreen.HOME
+
+    fun closeDetails() {
+        navigateTo(detailOrigin)
+    }
+
     fun viewSpaceDetails(spaceId: Long) {
+        detailOrigin = _currentScreen.value
         _selectedSpaceId.value = spaceId
         _currentScreen.value = AppScreen.DETAIL
     }
 
     fun startBooking(spaceId: Long) {
+        // Quick booking can also return through Details.
+        if (_currentScreen.value != AppScreen.DETAIL) detailOrigin = _currentScreen.value
         _selectedSpaceId.value = spaceId
         _currentScreen.value = AppScreen.BOOKING_FLOW
     }
@@ -422,6 +453,10 @@ class ParkSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun selectQuickFilter(category: String) {
+        _filters.value = _filters.value.withQuickFilter(category)
+    }
+
     fun resetFilters() {
         _filters.value = FilterState()
     }
@@ -532,9 +567,9 @@ class ParkSpaceViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     // Vehicle Management
-    fun addVehicle(type: String, regNumber: String, model: String) {
+    fun addVehicle(type: String, regNumber: String, model: String, onAdded: (Long) -> Unit = {}) {
         viewModelScope.launch {
-            repository.addVehicle(
+            val id = repository.addVehicle(
                 Vehicle(
                     userId = 1L,
                     type = type,
@@ -543,6 +578,7 @@ class ParkSpaceViewModel(application: Application) : AndroidViewModel(applicatio
                     isDefault = false
                 )
             )
+            onAdded(id)
             showMessage("Vehicle $regNumber added.")
         }
     }

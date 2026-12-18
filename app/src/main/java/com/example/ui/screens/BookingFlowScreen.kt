@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -23,7 +26,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Schedule
@@ -33,6 +35,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,6 +52,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,6 +86,7 @@ import com.example.ui.theme.Slate900
 fun BookingFlowScreen(
     space: ParkingSpace?,
     savedVehicles: List<Vehicle>,
+    onAddVehicle: (type: String, registration: String, model: String, onAdded: (Long) -> Unit) -> Unit,
     onBack: () -> Unit,
     onCompleteBooking: (
         space: ParkingSpace,
@@ -109,8 +115,9 @@ fun BookingFlowScreen(
     var selectedDate by remember { mutableStateOf("Today, 14 May") }
     var selectedStartTime by remember { mutableStateOf("02:00 PM") }
     var durationHours by remember { mutableIntStateOf(3) }
-    var selectedVehicleName by remember { mutableStateOf("White Swift Dzire") }
-    var selectedVehicleReg by remember { mutableStateOf("KA 01 AB 1234") }
+    var selectedVehicleId by rememberSaveable(space.id) { mutableStateOf<Long?>(null) }
+    val selectedVehicle = resolveBookingVehicle(savedVehicles, selectedVehicleId)
+    var newVehicleType by remember { mutableStateOf("Car") }
     var selectedPaymentMethod by remember { mutableStateOf("Google Pay") }
     var showAddVehicleDialog by remember { mutableStateOf(false) }
     var newVehicleName by remember { mutableStateOf("") }
@@ -143,7 +150,19 @@ fun BookingFlowScreen(
             containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("Add Vehicle", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("Car", "Bike", "SUV", "Van").forEach { type ->
+                            FilterChip(
+                                selected = type == newVehicleType,
+                                onClick = { newVehicleType = type },
+                                label = { Text(type) }
+                            )
+                        }
+                    }
                     OutlinedTextField(
                         value = newVehicleName,
                         onValueChange = { newVehicleName = it },
@@ -175,17 +194,18 @@ fun BookingFlowScreen(
             },
             confirmButton = {
                 TextButton(
+                    enabled = newVehicleReg.isNotBlank(),
                     onClick = {
-                        if (newVehicleReg.isNotBlank()) {
-                            selectedVehicleName = newVehicleName.ifBlank { "Car" }
-                            selectedVehicleReg = newVehicleReg
-                            showAddVehicleDialog = false
-                            newVehicleName = ""
-                            newVehicleReg = ""
+                        onAddVehicle(newVehicleType, newVehicleReg.trim(), newVehicleName.trim()) { id ->
+                            selectedVehicleId = id
                         }
+                        showAddVehicleDialog = false
+                        newVehicleName = ""
+                        newVehicleReg = ""
+                        newVehicleType = "Car"
                     }
                 ) {
-                    Text("Add", color = PrimaryBlue)
+                    Text("Add")
                 }
             },
             dismissButton = {
@@ -510,51 +530,54 @@ fun BookingFlowScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                RadioButton(
-                                    selected = true,
-                                    onClick = { }
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Column {
-                                    Text(
-                                        text = selectedVehicleName,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 14.sp,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = selectedVehicleReg,
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                            if (savedVehicles.isEmpty()) {
+                                Text("No saved vehicles. Add a vehicle to continue.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Column(Modifier.selectableGroup()) {
+                                savedVehicles.forEach { vehicle ->
+                                    val selected = vehicle == selectedVehicle
+                                    val valid = vehicle.hasBookingDetails()
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.fillMaxWidth()
+                                            .testTag("booking_vehicle_${vehicle.id}")
+                                            .selectable(
+                                                selected = selected,
+                                                enabled = valid && !isProcessingPayment,
+                                                role = Role.RadioButton,
+                                                onClick = { selectedVehicleId = vehicle.id }
+                                            )
+                                            .padding(vertical = 8.dp)
+                                    ) {
+                                        RadioButton(selected = selected, onClick = null, enabled = valid)
+                                        Spacer(Modifier.width(12.dp))
+                                        Column {
+                                            Text(
+                                                vehicle.model.ifBlank { vehicle.type },
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 14.sp,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                if (valid) "${vehicle.type} · ${vehicle.registrationNumber}"
+                                                else "Missing type or registration",
+                                                fontSize = 12.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
                                 }
                             }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .clickable { showAddVehicleDialog = true }
-                                    .padding(start = 10.dp, top = 4.dp, bottom = 4.dp)
+                            TextButton(
+                                enabled = !isProcessingPayment,
+                                onClick = { showAddVehicleDialog = true },
+                                modifier = Modifier.testTag("booking_add_vehicle"),
+                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = null,
-                                    tint = PrimaryBlue,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Add another vehicle",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = PrimaryBlue
-                                )
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Add Vehicle", fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -738,11 +761,12 @@ fun BookingFlowScreen(
                     Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
                         Button(
                             onClick = {
+                                val vehicle = selectedVehicle ?: return@Button
                                 isProcessingPayment = true
                                 onCompleteBooking(
                                     space,
-                                    "Car",
-                                    selectedVehicleReg,
+                                    vehicle.type,
+                                    vehicle.registrationNumber,
                                     selectedDate,
                                     selectedStartTime,
                                     calculatedEndTime,
@@ -757,7 +781,7 @@ fun BookingFlowScreen(
                                     }
                                 )
                             },
-                            enabled = !isProcessingPayment,
+                            enabled = selectedVehicle != null && !isProcessingPayment,
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (isDark) CharcoalElevated else Slate900,
@@ -787,4 +811,12 @@ fun BookingFlowScreen(
             }
         }
     }
+}
+
+private fun Vehicle.hasBookingDetails() = type.isNotBlank() && registrationNumber.isNotBlank()
+
+internal fun resolveBookingVehicle(vehicles: List<Vehicle>, selectedId: Long?): Vehicle? {
+    if (selectedId != null) return vehicles.find { it.id == selectedId && it.hasBookingDetails() }
+    return vehicles.find { it.isDefault && it.hasBookingDetails() }
+        ?: vehicles.find { it.hasBookingDetails() }
 }
