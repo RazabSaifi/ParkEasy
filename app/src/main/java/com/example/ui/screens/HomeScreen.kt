@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -73,6 +74,7 @@ fun HomeScreen(
     onSearch: (String) -> Unit,
     query: String,
     onClearFilters: () -> Unit,
+    onOpenFilterSheet: () -> Unit,
     onViewDetails: (Long) -> Unit,
     onBookNow: (Long) -> Unit,
     onExploreAll: () -> Unit,
@@ -86,6 +88,8 @@ fun HomeScreen(
     getDistanceString: ((ParkingSpace) -> String)? = null,
     getWalkingTimeString: ((ParkingSpace) -> String)? = null
 ) {
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     val strings = LocalStrings.current
     var showLocationDialog by remember { mutableStateOf(false) }
     var selectedCategory by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("All") }
@@ -371,21 +375,24 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = "Search",
-                            tint = PrimaryBlue,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        IconButton(
+                            onClick = {
+                                if (query.isBlank()) searchFocus.requestFocus()
+                                else focusManager.clearFocus()
+                            },
+                            modifier = Modifier.testTag("home_search_btn")
+                        ) {
+                            Icon(Icons.Default.Search, contentDescription = "Search", tint = PrimaryBlue)
+                        }
                         OutlinedTextField(
                             value = query,
                             onValueChange = onSearch,
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                                imeAction = androidx.compose.ui.text.input.ImeAction.Search
+                                imeAction = androidx.compose.ui.text.input.ImeAction.Done
                             ),
                             keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                                onSearch = { onExploreAll() }
+                                onDone = { focusManager.clearFocus() },
+                                onSearch = { focusManager.clearFocus() }
                             ),
                             placeholder = {
                                 Text(
@@ -403,6 +410,7 @@ fun HomeScreen(
                             singleLine = true,
                             modifier = Modifier
                                 .weight(1f)
+                                .focusRequester(searchFocus)
                                 .testTag("home_search_input")
                         )
                         if (query.isNotEmpty()) {
@@ -421,7 +429,10 @@ fun HomeScreen(
                             }
                         }
                         IconButton(
-                            onClick = onExploreAll,
+                            onClick = {
+                                focusManager.clearFocus()
+                                onOpenFilterSheet()
+                            },
                             modifier = Modifier.size(48.dp)
                         ) {
                             Icon(

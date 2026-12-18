@@ -222,7 +222,7 @@ fun ParkSpaceApp(
                             onSearchDestination = { location, vehicle ->
                                 viewModel.updateSearchQuery(location)
                                 viewModel.updateVehicleType(vehicle)
-                                viewModel.navigateTo(AppScreen.EXPLORE)
+                                viewModel.navigateTo(AppScreen.HOME)
                             }
                         )
                     }
@@ -233,6 +233,7 @@ fun ParkSpaceApp(
                             query = filters.searchQuery,
                             onSearch = { viewModel.updateSearchQuery(it) },
                             onClearFilters = { viewModel.resetFilters() },
+                            onOpenFilterSheet = { showFilterSheet = true },
                             onViewDetails = { spaceId -> viewModel.viewSpaceDetails(spaceId) },
                             onBookNow = { spaceId -> viewModel.startBooking(spaceId) },
                             onExploreAll = { viewModel.navigateTo(AppScreen.EXPLORE) },
