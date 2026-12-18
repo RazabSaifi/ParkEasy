@@ -229,28 +229,10 @@ fun ParkSpaceApp(
                     AppScreen.HOME -> {
                         HomeScreen(
                             user = currentUser,
-                            spaces = filteredSpaces.ifEmpty { allSpaces },
-                            onSearch = { q ->
-                                viewModel.updateSearchQuery(q)
-                                viewModel.navigateTo(AppScreen.EXPLORE)
-                            },
-                            onSelectCategory = { cat ->
-                                when (cat) {
-                                    "EV" -> {
-                                        viewModel.resetFilters()
-                                        viewModel.toggleFeature("EV Charging")
-                                    }
-                                    "Residential" -> {
-                                        viewModel.resetFilters()
-                                        viewModel.updateParkingType("Residential")
-                                    }
-                                    else -> {
-                                        viewModel.resetFilters()
-                                        viewModel.updateVehicleType(cat)
-                                    }
-                                }
-                                viewModel.navigateTo(AppScreen.EXPLORE)
-                            },
+                            spaces = filteredSpaces,
+                            query = filters.searchQuery,
+                            onSearch = { viewModel.updateSearchQuery(it) },
+                            onClearFilters = { viewModel.resetFilters() },
                             onViewDetails = { spaceId -> viewModel.viewSpaceDetails(spaceId) },
                             onBookNow = { spaceId -> viewModel.startBooking(spaceId) },
                             onExploreAll = { viewModel.navigateTo(AppScreen.EXPLORE) },

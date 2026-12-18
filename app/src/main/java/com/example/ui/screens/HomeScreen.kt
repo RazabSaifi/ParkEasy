@@ -64,20 +64,15 @@ import com.example.ui.components.ParkingCard
 import com.example.ui.i18n.LocalStrings
 import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.PrimaryBlue
-import com.example.ui.theme.Slate100
-import com.example.ui.theme.Slate200
-import com.example.ui.theme.Slate400
-import com.example.ui.theme.Slate500
 import com.example.ui.theme.Slate600
-import com.example.ui.theme.Slate700
-import com.example.ui.theme.Slate900
 
 @Composable
 fun HomeScreen(
     user: User?,
     spaces: List<ParkingSpace>,
     onSearch: (String) -> Unit,
-    onSelectCategory: (String) -> Unit,
+    query: String,
+    onClearFilters: () -> Unit,
     onViewDetails: (Long) -> Unit,
     onBookNow: (Long) -> Unit,
     onExploreAll: () -> Unit,
@@ -92,9 +87,8 @@ fun HomeScreen(
     getWalkingTimeString: ((ParkingSpace) -> String)? = null
 ) {
     val strings = LocalStrings.current
-    var query by remember { mutableStateOf("") }
     var showLocationDialog by remember { mutableStateOf(false) }
-    var selectedCategory by remember { mutableStateOf("All") }
+    var selectedCategory by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("All") }
 
     var homeState by remember { mutableStateOf(IndianLocations.findStateForCity(userLocation?.city ?: "Bengaluru") ?: "Karnataka") }
     var homeCity by remember { mutableStateOf(userLocation?.city ?: "Bengaluru") }
@@ -386,10 +380,13 @@ fun HomeScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         OutlinedTextField(
                             value = query,
-                            onValueChange = {
-                                query = it
-                                onSearch(it)
-                            },
+                            onValueChange = onSearch,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                imeAction = androidx.compose.ui.text.input.ImeAction.Search
+                            ),
+                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                                onSearch = { onExploreAll() }
+                            ),
                             placeholder = {
                                 Text(
                                     strings.searchPlaceholder,
@@ -411,10 +408,9 @@ fun HomeScreen(
                         if (query.isNotEmpty()) {
                             IconButton(
                                 onClick = {
-                                    query = ""
                                     onSearch("")
                                 },
-                                modifier = Modifier.size(32.dp).testTag("home_search_clear_btn")
+                                modifier = Modifier.size(48.dp).testTag("home_search_clear_btn")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
@@ -426,7 +422,7 @@ fun HomeScreen(
                         }
                         IconButton(
                             onClick = onExploreAll,
-                            modifier = Modifier.size(36.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Tune,
@@ -459,7 +455,6 @@ fun HomeScreen(
                             modifier = Modifier
                                 .clickable {
                                     selectedCategory = categoryKey
-                                    onSelectCategory(categoryKey)
                                 }
                                 .testTag("home_filter_pill_$categoryKey")
                         ) {
@@ -486,7 +481,8 @@ fun HomeScreen(
                     .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp)
             ) {
                 Text(
-                    text = strings.popularParkingSpots,
+                    text = "${strings.popularParkingSpots} (${filteredSpaces.size})",
+                    modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.3).sp
@@ -501,8 +497,25 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .clickable(onClick = onExploreAll)
+                        .padding(vertical = 16.dp, horizontal = 8.dp)
                         .testTag("home_see_all")
                 )
+            }
+        }
+
+        if (filteredSpaces.isEmpty()) {
+            item {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(24.dp).testTag("home_empty"),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("No matching parking spaces", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = {
+                        selectedCategory = "All"
+                        onClearFilters()
+                    }) { Text(strings.clearFilters) }
+                }
             }
         }
 
@@ -512,7 +525,7 @@ fun HomeScreen(
                     space = space,
                     onViewDetails = { onViewDetails(space.id) },
                     onBookNow = { onBookNow(space.id) },
-                    distanceText = getDistanceString?.invoke(space) ?: "3.6 km · 8 min",
+                    distanceText = getDistanceString?.invoke(space),
                     walkTimeText = getWalkingTimeString?.invoke(space)
                 )
             }

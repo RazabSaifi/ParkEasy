@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -48,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.i18n.LocalStrings
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
@@ -55,12 +55,6 @@ import com.example.data.model.ParkingSpace
 import com.example.data.util.LocationUtils
 import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.PrimaryBlue
-import com.example.ui.theme.Slate100
-import com.example.ui.theme.Slate200
-import com.example.ui.theme.Slate400
-import com.example.ui.theme.Slate500
-import com.example.ui.theme.Slate700
-import com.example.ui.theme.Slate900
 
 /**
  * Editorial, clean Parking Card matching the ParkEasy visual reference design.
@@ -75,7 +69,8 @@ fun ParkingCard(
     distanceText: String? = null,
     walkTimeText: String? = null
 ) {
-    var isFavorite by remember { mutableStateOf(false) }
+    val strings = LocalStrings.current
+    var isFavorite by androidx.compose.runtime.saveable.rememberSaveable(space.id) { mutableStateOf(false) }
 
     Card(
         shape = RoundedCornerShape(24.dp),
@@ -92,7 +87,7 @@ fun ParkingCard(
                 .fillMaxWidth()
                 .padding(14.dp)
         ) {
-            // Photo Container with Favorite & EV Overlay
+            // Parking photo and favorite toggle
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -139,7 +134,7 @@ fun ParkingCard(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(8.dp)
-                        .size(34.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
                 ) {
@@ -167,42 +162,34 @@ fun ParkingCard(
                         letterSpacing = (-0.3).sp
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
 
                 if (space.verificationStatus == "Verified") {
                     Spacer(modifier = Modifier.width(6.dp))
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF15803D).copy(alpha = 0.18f)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = "Verified",
-                                tint = AccentEmerald,
-                                modifier = Modifier.size(11.dp)
-                            )
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text(
-                                text = "Verified",
-                                color = AccentEmerald,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
+                    Text(
+                        text = strings.verifiedBadge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                            .background(AccentEmerald.copy(alpha = 0.16f))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
                 }
+            }
+
+            val location = listOf(space.area, space.city).filter { it.isNotBlank() }.distinct().joinToString(", ")
+            if (location.isNotBlank()) {
+                Text(location, style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Rating & Distance Row: ★ 4.8 (112) · 3.6 km · 8 min
+            // Show travel estimates only when provided.
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
@@ -220,35 +207,30 @@ fun ParkingCard(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Text(
-                    text = " · ",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.outline
-                )
-                val dist = distanceText ?: "3.6 km · 8 min"
-                Text(
-                    text = dist,
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                val travel = listOfNotNull(distanceText, walkTimeText)
+                    .filter { it.isNotBlank() }.joinToString(" · ")
+                if (travel.isNotEmpty()) {
+                    Text("  ·  $travel", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
 
             Spacer(modifier = Modifier.height(6.dp))
 
             // Feature Highlights: Covered · CCTV · Guard
-            val features = remember(space.isCovered, space.hasCctv, space.hasSecurityGuard, space.hasEvCharging) {
+            val features = remember(strings, space.isCovered, space.hasCctv, space.hasSecurityGuard, space.hasEvCharging) {
                 buildList {
-                    if (space.isCovered) add("Covered")
+                    if (space.isCovered) add(strings.categoryCovered)
                     if (space.hasCctv) add("CCTV")
-                    if (space.hasSecurityGuard) add("Guard")
+                    if (space.hasSecurityGuard) add(strings.securityGuard)
                     if (space.hasEvCharging) add("EV")
-                }.take(3).joinToString(" · ")
+                }.joinToString(" · ")
             }
 
             if (features.isNotEmpty()) {
                 Text(
                     text = features,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(10.dp))
@@ -256,68 +238,39 @@ fun ParkingCard(
                 Spacer(modifier = Modifier.height(6.dp))
             }
 
-            // Bottom Row: Price & Available status pill + Google Maps button
+            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(Modifier.height(12.dp))
             val context = LocalContext.current
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "₹${space.hourlyPrice.toInt()}${strings.perHour}",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = {
+                        LocationUtils.openGoogleMaps(
+                            context = context, lat = space.latitude, lng = space.longitude,
+                            label = space.title, address = space.address.ifEmpty { location }
+                        )
+                    },
+                    modifier = Modifier.size(48.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .testTag("card_google_maps_btn_${space.id}")
+                ) {
+                    Icon(Icons.Default.Directions, "Directions in Google Maps",
+                        tint = MaterialTheme.colorScheme.onSurface)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = onBookNow,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().testTag("card_book_btn_${space.id}"),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 14.dp)
             ) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        text = "₹${space.hourlyPrice.toInt()}",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    )
-                    Text(
-                        text = "/hour",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 2.dp, bottom = 2.dp)
-                    )
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = {
-                    LocationUtils.openGoogleMaps(
-                        context = context,
-                        lat = space.latitude,
-                        lng = space.longitude,
-                        label = space.title,
-                        address = space.address.ifEmpty { "${space.area}, ${space.city}" }
-                    )
-                        },
-                        modifier = Modifier
-                            .size(32.dp)
-                            .testTag("card_google_maps_btn_${space.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Directions,
-                            contentDescription = "Directions in Google Maps",
-                            tint = PrimaryBlue,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(6.dp))
-
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = Color(0xFF15803D).copy(alpha = 0.18f),
-                        border = BorderStroke(1.dp, Color(0xFF15803D).copy(alpha = 0.35f))
-                    ) {
-                        Text(
-                            text = "Available",
-                            color = AccentEmerald,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                }
+                Text(strings.bookNow, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -398,7 +351,7 @@ fun CompactParkingCard(
                     text = space.title,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
 
@@ -414,7 +367,7 @@ fun CompactParkingCard(
                     Spacer(modifier = Modifier.width(2.dp))
                     Text(
                         text = "${space.rating} (${space.reviewsCount})",
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Medium
                     )
@@ -423,8 +376,8 @@ fun CompactParkingCard(
                 Spacer(modifier = Modifier.height(2.dp))
 
                 Text(
-                    text = distanceText ?: "3.6 km · 8 min",
-                    fontSize = 11.sp,
+                    text = distanceText ?: space.area.ifBlank { space.city },
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
@@ -439,8 +392,8 @@ fun CompactParkingCard(
                         )
                     )
                     Text(
-                        text = "/hour",
-                        fontSize = 11.sp,
+                        text = LocalStrings.current.perHour,
+                        fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 2.dp, bottom = 1.dp)
                     )
@@ -462,7 +415,7 @@ fun CompactParkingCard(
                     )
                 },
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .testTag("compact_maps_btn_${space.id}")
@@ -483,7 +436,7 @@ fun CompactParkingCard(
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 modifier = Modifier
-                    .height(38.dp)
+                    .height(48.dp)
                     .testTag("compact_book_btn_${space.id}")
             ) {
                 Text(
